@@ -175,7 +175,7 @@ const JS = `(function(){var q=document.getElementById("q"),n=document.getElement
 q.addEventListener("input",function(){var v=q.value.trim().toLowerCase().replace(/ё/g,"е"),k=0;
 rows.forEach(function(r){var s=!v||r.dataset.q.indexOf(v)>-1;r.hidden=!s;if(s)k++});n.textContent=k})})();`;
 
-function page(L, list, feed) {
+function page(L, list, feed, months = []) {
   const d = new Date(feed.checked_at);
   const month = L.month(d);
   const h1 = L.h1(month);
@@ -251,6 +251,11 @@ ${ld(itemList)}
 ${top.map((c) => `<li><a href="${L.countryUrl(c)}">${esc(L.name(c))}</a> ${L.topItem(c)}</li>`).join("\n")}
 </ol>
 
+${months.length ? `<h2>${R[L.lang].reports}</h2>
+<ul class="l">
+${months.map((m) => `<li><a href="${L.lang === "ru" ? "/" : "/en/"}${m}/">${esc(R[L.lang].h1(L.month(new Date(m + "-15T00:00:00Z"))))}</a></li>`).join("\n")}
+</ul>` : ""}
+
 <h2 id="all">${L.all}</h2>
 <label for="q">${L.search}</label>
 <input id="q" type="search" placeholder="${esc(L.searchPh)}" autocomplete="off">
@@ -284,6 +289,118 @@ ${L.sourceItems.map((x) => `<li>${x}</li>`).join("\n")}
 `;
 }
 
+// Monthly report: /YYYY-MM/ and /en/YYYY-MM/. Rebuilt daily while the month lasts, then frozen
+// (next month writes a new folder), so citations of a month's figures keep working.
+const po = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "стране" : "странам"}`;
+const R = {
+  ru: {
+    h1: (m) => `Индекс цен eSIM: отчёт за ${m}`,
+    desc: (s) => `Медианная цена гигабайта туристической eSIM — ${rub(s.medRub)} (${usd(s.medUsd)}) по ${po(s.n)}. Самые дешёвые и самые дорогие страны, цены в топ-15 направлений. Открытые данные eSIM SOS, CC BY 4.0.`,
+    keyH: "Главное",
+    key: (s, top) => [
+      `Медианная цена 1 ГБ в пакете 10 ГБ по ${po(s.n)} — <b>${rub(s.medRub)}</b> (${usd(s.medUsd)}).`,
+      `Дешевле всего гигабайт в стране «${esc(s.cheap.ru)}» — ${rub(s.cheap.g10.price_rub / 10)}, дороже всего в стране «${esc(s.dear.ru)}» — ${rub(s.dear.g10.price_rub / 10)}.`,
+      `Самое дешёвое из топ-15 направлений — ${esc(top[0].ru)}: ${rub(top[0].g10.price_rub / 10)} за ГБ; самое дорогое — ${esc(top[top.length - 1].ru)}: ${rub(top[top.length - 1].g10.price_rub / 10)}.`,
+    ],
+    change: (d, prevMonth) => d === null ? "Это первый выпуск отчёта; сравнение с прошлым месяцем появится в следующем." : `По сравнению с отчётом за ${prevMonth} медианная цена гигабайта ${d === 0 ? "не изменилась" : `${d > 0 ? "выросла" : "снизилась"} на ${Math.abs(d).toFixed(1).replace(".", ",")} % (в долларах)`}.`,
+    topH: "Топ-15 направлений по цене гигабайта", cheapH: "10 стран с самым дешёвым гигабайтом", tie: (n, p) => `Гигабайт за ${rub(p)} — в ${n} ${n % 10 === 1 && n % 100 !== 11 ? "стране" : "странах"} (в основном европейский региональный тариф), в таблице показана часть из них — полный список в <a href="${SITE}#all">общей таблице</a>.`, nStr: (n) => `стран с пакетом 10 ГБ: ${n}`, dearH: "10 стран с самым дорогим гигабайтом",
+    cols: ["Страна", "За ГБ (пакет 10 ГБ)", "Пакет 10 ГБ"],
+    row: (c) => [rub(c.g10.price_rub / 10) + ` <span class="d">(${usd(c.g10.price_usd / 10)})</span>`, `${rub(c.g10.price_rub)} <span class="d">${c.g10.validity_days} дн.</span>`],
+    back: (m) => `Полная таблица по всем странам: <a href="${SITE}">Индекс цен на туристические eSIM</a>. Методика — там же. Данные сняты ${m}.`,
+    cite: (m, url) => `Как ссылаться: eSIM SOS, «Индекс цен eSIM: отчёт за ${m}», ${url}, CC BY 4.0.`,
+    reports: "Отчёты по месяцам",
+  },
+  en: {
+    h1: (m) => `Travel eSIM Price Index: ${m} report`,
+    desc: (s) => `The median price of 1 GB of travel eSIM data is ${usd(s.medUsd)} (${rubEn(s.medRub)}) across ${s.n} countries. Cheapest and most expensive countries, prices in the top 15 destinations. Open data by eSIM SOS, CC BY 4.0.`,
+    keyH: "Key findings",
+    key: (s, top) => [
+      `Median price of 1 GB in a 10 GB plan across ${s.n} countries: <b>${usd(s.medUsd)}</b> (${rubEn(s.medRub)}).`,
+      `Cheapest gigabyte: ${esc(s.cheap.en)}, ${usd(s.cheap.g10.price_usd / 10)}. Most expensive: ${esc(s.dear.en)}, ${usd(s.dear.g10.price_usd / 10)}.`,
+      `Cheapest of the top 15 destinations: ${esc(top[0].en)}, ${usd(top[0].g10.price_usd / 10)} per GB; most expensive: ${esc(top[top.length - 1].en)}, ${usd(top[top.length - 1].g10.price_usd / 10)}.`,
+    ],
+    change: (d, prevMonth) => d === null ? "This is the first issue of the report; a month-over-month comparison starts with the next one." : `Compared with the ${prevMonth} report, the median price per GB ${d === 0 ? "did not change" : `${d > 0 ? "rose" : "fell"} by ${Math.abs(d).toFixed(1)}% (in USD)`}.`,
+    topH: "Top 15 destinations by price per GB", cheapH: "10 countries with the cheapest gigabyte", tie: (n, p) => `${n} countries cost ${usd(p)} per GB (mostly the European regional plan); the table shows some of them, see the <a href="${SITE}en/#all">full table</a> for all.`, nStr: (n) => `countries with a 10 GB plan: ${n}`, dearH: "10 countries with the most expensive gigabyte",
+    cols: ["Country", "Per GB (10 GB plan)", "10 GB plan"],
+    row: (c) => [usd(c.g10.price_usd / 10) + ` <span class="d">(${rubEn(c.g10.price_rub / 10)})</span>`, `${usd(c.g10.price_usd)} <span class="d">${c.g10.validity_days} d</span>`],
+    back: (m) => `Full table for every country: <a href="${SITE}en/">Travel eSIM Price Index</a>, methodology included. Data as of ${m}.`,
+    cite: (m, url) => `How to cite: eSIM SOS, “Travel eSIM Price Index: ${m} report”, ${url}, CC BY 4.0.`,
+    reports: "Monthly reports",
+  },
+};
+
+function summary(list) {
+  const g = list.filter((c) => c.g10).sort((a, b) => a.g10.price_usd - b.g10.price_usd);
+  const mid = (f) => { const v = g.map(f); const i = v.length >> 1; return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2; };
+  return { n: g.length, sorted: g, cheap: g[0], dear: g[g.length - 1], medUsd: mid((c) => c.g10.price_usd / 10), medRub: mid((c) => c.g10.price_rub / 10) };
+}
+
+function report(L, R, list, feed, ym, prev, published) {
+  const s = summary(list);
+  const d = new Date(feed.checked_at);
+  const month = L.month(d);
+  const url = (L.lang === "ru" ? SITE : SITE + "en/") + ym + "/";
+  const h1 = R.h1(month);
+  const desc = R.desc(s);
+  const top = TOP.map((c) => s.sorted.find((x) => x.code === c)).filter(Boolean).sort((a, b) => a.g10.price_usd - b.g10.price_usd);
+  const delta = prev && prev.medUsd ? Math.round((s.medUsd / prev.medUsd - 1) * 1000) / 10 : null;
+  const prevMonth = prev ? L.month(new Date(prev.checked_at)) : "";
+  const table = (rows) => `<div class="tw"><table><thead><tr>${R.cols.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>
+${rows.map((c) => `<tr><td><a href="${L.countryUrl(c)}">${esc(L.name(c))}</a></td>${R.row(c).map((x) => `<td>${x}</td>`).join("")}</tr>`).join("\n")}
+</tbody></table></div>`;
+  const article = {
+    "@context": "https://schema.org", "@type": "Report", headline: h1, description: desc, url, inLanguage: L.lang,
+    datePublished: published, dateModified: feed.checked_at, license: LICENSE,
+    author: { "@type": "Organization", name: "eSIM SOS", url: "https://esimsos.net" },
+    publisher: { "@type": "Organization", name: "eSIM SOS", url: "https://esimsos.net" },
+    isBasedOn: FEED,
+  };
+  return `<!DOCTYPE html>
+<html lang="${L.lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(h1)}</title>
+<meta name="description" content="${esc(desc.replace(/<[^>]+>/g, ""))}">
+<link rel="canonical" href="${url}">
+<link rel="alternate" hreflang="ru" href="${SITE}${ym}/">
+<link rel="alternate" hreflang="en" href="${SITE}en/${ym}/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="eSIM SOS">
+<meta property="og:title" content="${esc(h1)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${url}">
+<meta name="theme-color" content="#e0307e">
+<style>${CSS}</style>
+${ld(article)}
+</head>
+<body>
+<header><div class="w"><a class="brand" href="${L.url}">eSIM <span>SOS</span> · Index</a><a href="${L.lang === "ru" ? `/en/${ym}/` : `/${ym}/`}" hreflang="${L.alt.hreflang}" lang="${L.alt.hreflang}">${L.alt.text}</a></div></header>
+<main class="w">
+<h1>${esc(h1)}</h1>
+<p class="meta">${L.snap(d, feed.rub_rate, s.n).replace(/(стран в индексе|countries in the index): \d+/, R.nStr(s.n))}</p>
+<h2>${R.keyH}</h2>
+<ul class="l">
+${R.key(s, top).map((x) => `<li>${x}</li>`).join("\n")}
+<li>${R.change(delta, prevMonth)}</li>
+</ul>
+<h2>${R.topH}</h2>
+${table(top)}
+<h2>${R.cheapH}</h2>
+${table(s.sorted.slice(0, 10))}
+${(() => { const p = s.sorted[9].g10, n = s.sorted.filter((c) => c.g10.price_usd === p.price_usd).length; return n > 1 && s.sorted[10]?.g10.price_usd === p.price_usd ? `<p class="note">${R.tie(n, L.lang === "ru" ? p.price_rub / 10 : p.price_usd / 10)}</p>` : ""; })()}
+<h2>${R.dearH}</h2>
+${table(s.sorted.slice(-10).reverse())}
+<p class="note">${R.back(L.snap(d, feed.rub_rate, s.n).split(" · ")[0].replace(/^(Данные сняты|Data as of) /, ""))}</p>
+<p class="note">${R.cite(month, url)}</p>
+<p>${L.license}</p>
+</main>
+<footer><div class="w"><a href="${L.home}">${L.footer}</a></div></footer>
+</body>
+</html>
+`;
+}
+
 async function main() {
   const res = await fetch(FEED);
   if (!res.ok) throw new Error(`${FEED}: HTTP ${res.status}`);
@@ -293,17 +410,34 @@ async function main() {
   }
   const list = countries(feed);
   const day = feed.checked_at.slice(0, 10);
+  const ym = day.slice(0, 7);
+  const pm = new Date(`${ym}-01T00:00:00Z`); pm.setUTCMonth(pm.getUTCMonth() - 1);
+  const prevFile = path.join(OUT, pm.toISOString().slice(0, 7), "summary.json");
+  const prev = fs.existsSync(prevFile) ? JSON.parse(fs.readFileSync(prevFile, "utf8")) : null;
+  const s = summary(list);
+  const curFile = path.join(OUT, ym, "summary.json");
+  const published = (fs.existsSync(curFile) && JSON.parse(fs.readFileSync(curFile, "utf8")).published) || day;
+  for (const dir of [ym, path.join("en", ym)]) fs.mkdirSync(path.join(OUT, dir), { recursive: true });
+  fs.writeFileSync(path.join(OUT, ym, "index.html"), report(T.ru, R.ru, list, feed, ym, prev, published));
+  fs.writeFileSync(path.join(OUT, "en", ym, "index.html"), report(T.en, R.en, list, feed, ym, prev, published));
+  fs.writeFileSync(path.join(OUT, ym, "summary.json"), JSON.stringify({
+    published, checked_at: feed.checked_at, rub_rate: feed.rub_rate, countries: s.n, medUsd: s.medUsd, medRub: s.medRub,
+    perGbUsd: Object.fromEntries(s.sorted.map((c) => [c.code, Math.round(c.g10.price_usd * 100) / 1000])),
+  }, null, 1) + "\n");
+  const months = fs.readdirSync(OUT).filter((f) => /^\d{4}-\d{2}$/.test(f)).sort().reverse();
+  // Frozen months keep the date of their last snapshot, not today.
+  const lastmod = (m) => { const f = path.join(OUT, m, "summary.json"); return m !== ym && fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).checked_at.slice(0, 10) : day; };
 
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${[T.ru.url, T.en.url].map((u) => `<url><loc>${u}</loc><lastmod>${day}</lastmod><changefreq>daily</changefreq>
-<xhtml:link rel="alternate" hreflang="ru" href="${T.ru.url}"/><xhtml:link rel="alternate" hreflang="en" href="${T.en.url}"/></url>`).join("\n")}
+${[["", day], ...months.map((m) => [m + "/", lastmod(m)])].flatMap(([a, lm]) => [[SITE + a, a, lm], [SITE + "en/" + a, a, lm]]).map(([u, a, lm]) => `<url><loc>${u}</loc><lastmod>${lm}</lastmod>
+<xhtml:link rel="alternate" hreflang="ru" href="${SITE}${a}"/><xhtml:link rel="alternate" hreflang="en" href="${SITE}en/${a}"/></url>`).join("\n")}
 </urlset>
 `;
 
   fs.mkdirSync(path.join(OUT, "en"), { recursive: true });
-  fs.writeFileSync(path.join(OUT, "index.html"), page(T.ru, list, feed));
-  fs.writeFileSync(path.join(OUT, "en", "index.html"), page(T.en, list, feed));
+  fs.writeFileSync(path.join(OUT, "index.html"), page(T.ru, list, feed, months));
+  fs.writeFileSync(path.join(OUT, "en", "index.html"), page(T.en, list, feed, months));
   fs.writeFileSync(path.join(OUT, "sitemap.xml"), sitemap);
   fs.writeFileSync(path.join(OUT, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
   console.log(`${list.length} countries, ${feed.plans.length} plans, checked_at ${feed.checked_at}, rub_rate ${feed.rub_rate}`);
