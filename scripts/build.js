@@ -13,6 +13,8 @@ const HF = "https://huggingface.co/datasets/esimsos/travel-esim-prices-by-countr
 const DATA_PAGE = "https://esimsos.net/data";
 const LICENSE = "https://creativecommons.org/licenses/by/4.0/";
 const SITE = "https://esimsos.github.io/";
+// Ручные страницы (только RU) лежат в репозитории как есть: сборка их не трогает, только ссылается с главной и кладёт в sitemap.
+const STATIC_RU = [["otchet-osen-2026/", "Что приносит заказы eSIM-сервису: цифры eSIM SOS за осень 2026", "2026-12-14"]];
 const OUT = path.join(__dirname, "..");
 
 // Same 15 destinations as the travel-esim-prices README: top eSIM SOS demand plus Italy and Spain.
@@ -255,6 +257,10 @@ ${months.length ? `<h2>${R[L.lang].reports}</h2>
 <ul class="l">
 ${months.map((m) => `<li><a href="${L.lang === "ru" ? "/" : "/en/"}${m}/">${esc(R[L.lang].h1(L.month(new Date(m + "-15T00:00:00Z"))))}</a></li>`).join("\n")}
 </ul>` : ""}
+${L.lang === "ru" ? `<h2>Исследования</h2>
+<ul class="l">
+${STATIC_RU.map(([p, t]) => `<li><a href="/${p}">${esc(t)}</a></li>`).join("\n")}
+</ul>` : ""}
 
 <h2 id="all">${L.all}</h2>
 <label for="q">${L.search}</label>
@@ -432,6 +438,7 @@ async function main() {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${[["", day], ...months.map((m) => [m + "/", lastmod(m)])].flatMap(([a, lm]) => [[SITE + a, a, lm], [SITE + "en/" + a, a, lm]]).map(([u, a, lm]) => `<url><loc>${u}</loc><lastmod>${lm}</lastmod>
 <xhtml:link rel="alternate" hreflang="ru" href="${SITE}${a}"/><xhtml:link rel="alternate" hreflang="en" href="${SITE}en/${a}"/></url>`).join("\n")}
+${STATIC_RU.map(([p, , lm]) => `<url><loc>${SITE}${p}</loc><lastmod>${lm}</lastmod></url>`).join("\n")}
 </urlset>
 `;
 
